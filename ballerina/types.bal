@@ -363,9 +363,7 @@ public type MatchGpxQueries record {
     string[] details?;
     # The locale of the resulting turn instructions. E.g. `pt_PT` for Portuguese or `de` for German
     string locale = "en";
-    # Allows changing the encoding of location data in the response. The default is polyline encoding, which is compact
-    # but requires special client code to unpack. (We provide it in our JavaScript client library!)
-    # Set this parameter to `false` to switch the encoding to simple coordinate pairs like `[lon,lat]`, or `[lon,lat,elevation]`.
+    # Allows changing the encoding of location data in the response. The default is polyline encoding, which is compact but requires decoding. Set this parameter to `false` to switch the encoding to simple coordinate pairs like `[lon,lat]`, or `[lon,lat,elevation]`.
     # See the description of the response format for more information
     @http:Query {name: "points_encoded"}
     boolean pointsEncoded = true;
@@ -497,9 +495,7 @@ public type RouteRequest record {
     # If `algorithm=alternative_route`, this parameter sets the factor by which the alternatives routes can be longer than the optimal route. Increasing can lead to worse alternatives
     @jsondata:Name {value: "alternative_route.max_weight_factor"}
     decimal alternativeRouteMaxWeightFactor = 1.4;
-    # Allows changing the encoding of location data in the response. The default is polyline encoding, which is compact
-    # but requires special client code to unpack. (We provide it in our JavaScript client library!)
-    # Set this parameter to `false` to switch the encoding to simple coordinate pairs like `[lon,lat]`, or `[lon,lat,elevation]`.
+    # Allows changing the encoding of location data in the response. The default is polyline encoding, which is compact but requires decoding. Set this parameter to `false` to switch the encoding to simple coordinate pairs like `[lon,lat]`, or `[lon,lat,elevation]`.
     # See the description of the response format for more information
     @jsondata:Name {value: "points_encoded"}
     boolean pointsEncoded = true;
@@ -643,105 +639,12 @@ public type ProfileResponse record {
 };
 
 public type Objective record {
-    # **(Beta)** Level for `balance` objectives (1-3). Controls how strongly to prioritize balanced workloads.
-    # 
-    #  * `1` - Accept some workload variation for better travel efficiency
-    #  * `2` - Moderate balance (default)
-    #  * `3` - Strictly equal workloads, even at cost of longer travel
-    # 
-    # Only valid when `type` is `balance`. Ignored for other objective types
+    # **(Beta)** Balance strength for `balance` objectives, from 1 (favor travel efficiency) to 3 (strictly equal workloads); default 2. Ignored for other objective types
     @constraint:Int {minValue: 1, maxValue: 3}
     int:Signed32 level = 2;
-    # Type of objective function, i.e. `min`, `min-max`, or `balance`.
-    # 
-    #  * `min`: Minimizes the objective value.
-    #  * `min-max`: Minimizes the maximum objective value.
-    #  * `balance`: **(Beta)** Optimizes for balanced workloads across drivers. Use with `value: completion_time` to balance working time, or `value: activities` to balance the number of stops per driver.
-    # 
-    # For instance, `min` -> `vehicles` minimizes the number of employed vehicles.
-    # `min` -> `completion_time` minimizes the sum of your vehicle routes' completion time.
-    # 
-    # If you use, for example, `min-max` -> `completion_time`, it minimizes the maximum of your vehicle routes' completion time, i.e. it minimizes the overall makespan.
-    # This only makes sense if you have more than one vehicle. In case of one vehicle, switching from `min` to `min-max` should not have any impact.
-    # If you have more than one vehicle, then the algorithm tries to constantly move stops from one vehicle to another such that
-    # the completion time of longest vehicle route can be further reduced. For example, if you have one vehicle that takes 8 hours
-    # to serve all customers, adding another vehicle (and using `min-max`) might halve the time to serve all customers to 4 hours. However,
-    # this usually comes with higher transport costs.
-    # 
-    # If you want to minimize `vehicles` first and, second, `completion_time`, you can also combine different objectives like this:
-    # 
-    # ```json
-    # "objectives" : [
-    #    {
-    #       "type": "min",
-    #       "value": "vehicles"
-    #    },
-    #    {
-    #       "type": "min",
-    #       "value": "completion_time"
-    #    }
-    # ]
-    # ```
-    # 
-    # If you want to balance activities or the number of stops among all employed drivers, you need to specify it as follows:
-    # 
-    # ```json
-    # "objectives" : [
-    #    {
-    #       "type": "min-max",
-    #       "value": "completion_time"
-    #    },
-    #    {
-    #       "type": "min-max",
-    #       "value": "activities"
-    #    }
-    # ]
-    # ```
-    # 
-    # #### Balance Objective (Beta)
-    # 
-    # The `balance` objective type provides a more sophisticated approach to workload balancing compared to `min-max`.
-    # While `min-max` only minimizes the maximum route value, `balance` optimizes for equal distribution of work across all drivers
-    # by minimizing the coefficient of variation (CV) of workloads.
-    # 
-    # Use `balance` with:
-    #  * `value: completion_time` - Balance working time (service time + travel time + waiting time) across drivers
-    #  * `value: activities` - Balance the number of stops per driver
-    # 
-    # The optional `level` parameter (1-3) controls how strongly to prioritize balance:
-    #  * `level: 1` - Mild balance preference, allows some variation for better travel efficiency
-    #  * `level: 2` - Moderate balance (default), good trade-off between balance and efficiency
-    #  * `level: 3` - Strict balance, prioritizes equal workloads even at the cost of longer travel
-    # 
-    # Example:
-    # ```json
-    # "objectives" : [
-    #    {
-    #       "type": "balance",
-    #       "value": "completion_time",
-    #       "level": 2
-    #    }
-    # ]
-    # ```
-    # 
-    # **When to use `balance` vs `min-max`:**
-    #  * Use `balance` when you want all drivers to have similar workloads (fairness)
-    #  * Use `min-max` when you only care about minimizing the longest route (makespan)
-    # 
-    # **Note:** The `balance` objective currently only supports services. Requests that combine `balance` objectives with shipments will return a `400` error
+    # Type of objective function: `min` minimizes the value, `min-max` minimizes the maximum value across vehicle routes, and `balance` (beta) balances workloads across drivers using the `level` parameter. Combine several objectives in priority order, e.g. minimize `vehicles` first and `completion_time` second. The `balance` type currently supports only services, not shipments
     "min"|"min-max"|"balance" 'type = "min";
-    # The value of the objective function.
-    # The objective value `transport_time` solely considers the time
-    # your drivers spend on the road, i.e. transport time. In contrary to `transport_time`, `completion_time` also takes waiting times at customer sites into account.
-    # The `completion_time` of a route is defined as the time from starting to ending the route,
-    # i.e. the route's transport time, the sum of waiting times plus the sum of activity durations.
-    # The `completion_time_last_stop`, on the other hand, refers to the completion time of the very last order in a tour or, in other words,
-    # the completion time without the last section from the last stop to the end of the tour.
-    # This is typically used if the orders are to be processed as quickly as possible.
-    # If you solely want to minimize route duration, you should use simply use `route_duration`.
-    # The objective value `vehicles` can only be used along with `min` and minimizes vehicles.
-    # 
-    # For `balance` objective type, only `completion_time` and `activities` are supported
+    # The quantity the objective targets. `transport_time` only counts time on the road; `completion_time` also includes waiting time; `completion_time_last_stop` excludes the final leg to the end location; `route_duration` is the total route time; `vehicles` (only with `min`) minimizes the vehicle count; `activities` is the stop count, usable with `balance`
     "completion_time"|"completion_time_last_stop"|"route_duration"|"transport_time"|"vehicles"|"activities" value = "transport_time";
 };
 
@@ -842,27 +745,7 @@ public type RouteResponsePathInstructions record {
     decimal distance?;
     # The optional heading for this roundabout instruction
     decimal heading?;
-    # A number which specifies the sign to show:
-    # 
-    # | sign | description  |
-    # |---|---|
-    # |-98| an U-turn without the knowledge if it is a right or left U-turn |
-    # | -8| a left U-turn |
-    # | -7| keep left |
-    # | -6| **not yet used**: leave roundabout |
-    # | -3| turn sharp left |
-    # | -2| turn left |
-    # | -1| turn slight left |
-    # |  0| continue on street |
-    # |  1| turn slight right |
-    # |  2| turn right |
-    # |  3| turn sharp right |
-    # |  4| the finish instruction before the last point |
-    # |  5| the instruction before a via point |
-    # |  6| the instruction before entering a roundabout |
-    # |  7| keep right |
-    # |  8| a right U-turn |
-    # |  *| **For future compatibility** it is important that all clients are able to handle also unknown instruction sign numbers
+    # The maneuver to show: -98 U-turn (direction unknown), -8 left U-turn, -7 keep left, -6 leave roundabout (not yet used), -3 turn sharp left, -2 turn left, -1 turn slight left, 0 continue on street, 1 turn slight right, 2 turn right, 3 turn sharp right, 4 finish instruction before the last point, 5 instruction before a via point, 6 instruction before entering a roundabout, 7 keep right, 8 right U-turn. Clients should tolerate unknown sign values for future compatibility
     int:Signed32 sign?;
     # The optional last heading for this roundabout instruction
     @jsondata:Name {value: "last_heading"}
@@ -905,29 +788,7 @@ public type ApiKeysConfig record {|
 public type Detail record {
     # Human readable reason as listed above (most likely reason)
     string reason?;
-    # Reason code (most likely reason). See `reasons` array for additional probable reasons.
-    # 
-    # Code   |  Reason
-    # :------|:---------
-    # 1 | cannot serve required skill
-    # 2 | cannot be visited within time window
-    # 3 | does not fit into any vehicle due to capacity
-    # 4 | cannot be assigned due to max distance constraint of vehicles
-    # 21 | could not be assigned due to relation constraint
-    # 22 | could not be assigned due to allowed vehicle constraint
-    # 23 | could not be assigned due to max-time-in-vehicle constraint
-    # 24 | driver does not need a break
-    # 25 | could not be assigned due to disallowed vehicle constraint
-    # 26 | could not be assigned due to max drive time constraint
-    # 27 | could not be assigned due to max job constraint
-    # 28 | could not be assigned due to max activity constraint
-    # 29 | could not be assigned due to group relation constraint
-    # 30 | could not be assigned due to driving time break
-    # 31 | could not be assigned due to max service time constraint
-    # 32 | could not be assigned due to max working time constraint
-    # 33 | could not be assigned due to max route duration constraint
-    # 50 | underlying location cannot be accessed over road network by at least one vehicle
-    # 51 | location is isolated and cannot reach any other location over road network
+    # Reason code for the most likely cause (see `reasons` for other probable causes): 1 missing required skill, 2 time window violation, 3 insufficient vehicle capacity, 4 max distance constraint, 21 relation constraint, 22 allowed-vehicle constraint, 23 max-time-in-vehicle constraint, 24 no break needed, 25 disallowed-vehicle constraint, 26 max driving time constraint, 27 max job constraint, 28 max activity constraint, 29 group relation constraint, 30 driving-time break constraint, 31 max service time constraint, 32 max working time constraint, 33 max route duration constraint, 50 unreachable by any vehicle, 51 isolated location
     int:Signed32 code?;
     # Array of probable reasons why this job could not be assigned, sorted by likelihood (most likely first).
     # This provides more context than the single `code`/`reason` fields, which only show the most likely reason.
@@ -952,26 +813,7 @@ public type OptimizationResponse record {
     "waiting_in_queue"|"processing"|"finished" status?;
 };
 
-# The custom_model modifies the routing behaviour of the given `profile`. See the [detailed documentation](#tag/Custom-Model). 
-# Here is a complete example that limits all speeds to 100km/h, avoids motorways and makes shorter routes a bit more likely than the default due to a higher distance_influence.
-# 
-# ```json
-# {
-#   "speed": [
-#     {
-#       "if": "true",
-#       "limit_to": 100
-#     }
-#   ],
-#   "priority": [
-#     {
-#       "if": "road_class == MOTORWAY",
-#       "multiply_by": 0.1
-#     }
-#   ],
-#   "distance_influence": 100
-# }
-# ```        
+# Modifies the routing behaviour of the given `profile` by adjusting `speed` and `priority` per road segment and setting `distance_influence` to favor shorter routes. See the [detailed documentation](#tag/Custom-Model)
 public type CustomModelForProfile record {
     # Use higher values to prefer shorter routes. See [here](#tag/Custom-Model/Customizing-distance_influence) for more details
     @jsondata:Name {value: "distance_influence"}
@@ -1023,9 +865,7 @@ public type GetRouteQueries record {
     # Optional parameter. 'Snapping' is the process of finding the closest road location for GPS coordinates provided in the `point` parameter. The `snap_prevention` parameter allows you to prevent snapping to specific types of roads. For example, if `snap_prevention` is set to bridge, the routing engine will avoid snapping to a bridge, even if it is the closest road for the given `point`. Current supported values: `motorway`, `trunk`, `ferry`, `tunnel`, `bridge` and `ford`. Multiple values are specified like `snap_prevention=ferry&snap_prevention=motorway`. Note that once snapped the routing algorithm can still route over bridges (or the other values). To avoid this you need to use the `custom_model`
     @http:Query {name: "snap_prevention"}
     string[] snapPrevention?;
-    # Allows changing the encoding of location data in the response. The default is polyline encoding, which is compact
-    # but requires special client code to unpack. (We provide it in our JavaScript client library!)
-    # Set this parameter to `false` to switch the encoding to simple coordinate pairs like `[lon,lat]`, or `[lon,lat,elevation]`.
+    # Allows changing the encoding of location data in the response. The default is polyline encoding, which is compact but requires decoding. Set this parameter to `false` to switch the encoding to simple coordinate pairs like `[lon,lat]`, or `[lon,lat,elevation]`.
     # See the description of the response format for more information
     @http:Query {name: "points_encoded"}
     boolean pointsEncoded = true;
@@ -1079,127 +919,7 @@ public type JobRelation record {
     decimal areaRadius?;
     # Specifies an array of shipment and/or service ids that are in relation. If you deal with services then you need to use the id of your services in ids. To also consider sequences of the pickups and deliveries of your shipments, you need to use a special ID, i.e. use your shipment id plus the keyword `_pickup` or `_delivery`. If you want to place a service or shipment activity at the beginning of your route, use the special ID `start`. In turn, use `end` to place it at the end of the route
     string[] ids;
-    # Specifies the type of relation. It must be either of type `in_same_route`, `not_in_same_route`, `in_sequence`, `in_direct_sequence`, `neighbor` or `in_area_sequence`.
-    # 
-    # `in_same_route`: As the name suggests, it enforces the specified services or shipments to be in the same route. It can be specified as follows:
-    # 
-    # ```json
-    # {
-    #    "type": "in_same_route",
-    #    "ids": ["serv_i_id","serv_j_id"]
-    # }
-    # ```
-    # 
-    # This enforces service i to be in the same route as service j no matter which vehicle will be employed. If a specific vehicle (driver) is required to conduct this, just add a `vehicle_id` like this:
-    # 
-    # ```
-    # {
-    #    "type": "in_same_route",
-    #    "ids": ["serv_i_id","serv_j_id"],
-    #    "vehicle_id": "vehicle1"
-    # }
-    # ```
-    # 
-    # This not only enforces service i and j to be in the same route, but also ensures that both services are in the route of `vehicle1`.
-    # 
-    # *Tip*: This way initial loads and vehicle routes can be modelled. For example, if your vehicles are already on the road and new orders come in, then vehicles can still be rescheduled subject to the orders that have already been assigned to these vehicles.
-    # 
-    # `not_in_same_route`: It ensures that 2 or more orders are not transported by the same vehicle. It can be specified as follows:
-    # 
-    # ```json
-    # {
-    #    "type": "not_in_same_route",
-    #    "ids": ["serv_i_id","serv_j_id"]
-    # }
-    # ```
-    # 
-    # 
-    # `in_sequence`: This relation type enforces n jobs to be in sequence. It can be specified as
-    # 
-    # ```json
-    # {
-    #    "type": "in_sequence",
-    #    "ids": ["serv_i_id","serv_j_id"]
-    # }
-    # ```
-    # 
-    # which means that service j needs to be in the same route as service i AND it needs to occur somewhere after service i. As described above, if a specific vehicle needs to perform these services, just add `vehicle_id`.
-    # 
-    # 
-    # `in_direct_sequence`: This enforces n services or shipments to be in direct sequence. It can be specified as
-    # 
-    # ```json
-    # {
-    #    "type": "in_direct_sequence",
-    #    "ids": ["serv_i_id","serv_j_id","serv_k_id"]
-    # }
-    # ```
-    # 
-    # This causes service j to occur directly after service i, and service k to occur directly after service j, i.e. in strict sequence. Again, a specific vehicle can be assigned by adding a `vehicle_id` to the relation.
-    # 
-    # When a plain shipment id (without the `_pickup`/`_delivery` suffix described below) is used in an `in_direct_sequence` relation, it stands for the whole shipment: its pickup directly followed by its delivery. For example, `"ids": ["ship_1","ship_2"]` enforces the strict activity sequence pickup of 1, delivery of 1, pickup of 2, delivery of 2 — with no other stops in between. If other activities should be allowed between a shipment's pickup and delivery, reference the activities individually via the `_pickup`/`_delivery` suffixes instead.
-    # 
-    # `neighbor`: This specifies a neighbor relationship, i.e., if services i and j are to be neighbors, i must be either immediately before or after j. It can be specified as follows:
-    # 
-    # ```json
-    # {
-    #     "type": "neighbor",
-    #     "ids": ["serv_i_id","serv_j_id"]
-    # }
-    # ```
-    # 
-    # `in_area_sequence`: This defines an area-level visit order. You pick one job per area as an anchor and set a radius. All other jobs within the radius of an anchor are automatically clustered into that area. Areas are visited in the specified order, and within each area the optimizer handles the details. It can be specified as follows:
-    # 
-    # ```json
-    # {
-    #    "type": "in_area_sequence",
-    #    "ids": ["job_area_a","job_area_b","job_area_c"],
-    #    "area_radius": 5000
-    # }
-    # ```
-    # 
-    # This means: visit the area around `job_area_a` first, then the area around `job_area_b`, then `job_area_c`. Any ungrouped job within 5000 meters (road distance) of an anchor is automatically assigned to that area. Jobs outside all radii are placed wherever fits best.
-    # 
-    # You can assign the area sequence to a specific vehicle:
-    # 
-    # ```json
-    # {
-    #    "type": "in_area_sequence",
-    #    "ids": ["job_area_a","job_area_b"],
-    #    "area_radius": 5000,
-    #    "vehicle_id": "vehicle1"
-    # }
-    # ```
-    # 
-    # Multiple `in_area_sequence` relations can be used to assign different area sequences to different vehicles. If an anchor job already has a `group`, that group name is used instead of an auto-generated one, and nearby jobs are assigned to it.
-    # 
-    # *Special IDs*:
-    # If you look at the previous example and you want service i to be the first in the route, use the special ID `start` as follows:
-    # 
-    # ```json
-    # {
-    #    "type": "in_direct_sequence",
-    #    "ids": ["start","serv_i_id","serv_j_id","serv_k_id"]
-    # }
-    # ```
-    # 
-    # This enforces the direct sequence of i, j, and k at the beginning of the route. If this sequence should be at the end of the route, use the special ID `end` like this:
-    # 
-    # ```json
-    # {
-    #    "type": "in_direct_sequence",
-    #    "ids": ["serv_i_id","service_j_id","serv_k_id","end"]
-    # }
-    # ```
-    # 
-    # If you deal with services then you need to use the 'id' of your services in the field 'ids'. To also consider sequences of the pickups and deliveries of your shipments, you need to use a special ID, i.e. use the shipment id plus the keyword `_pickup` or `_delivery`. For example, to ensure that the pickup and delivery of the shipment with the id 'my_shipment' are direct neighbors, you need the following specification:
-    # 
-    # ```
-    # {
-    #    "type": "in_direct_sequence",
-    #    "ids": ["my_ship_pickup","my_ship_delivery"]
-    # }
-    # ```
+    # Type of relation between the given job `ids`: `in_same_route` keeps them on one vehicle, `not_in_same_route` keeps them apart, `in_sequence` orders them on one route, `in_direct_sequence` orders them with no other stops in between, `neighbor` requires them adjacent, and `in_area_sequence` (with `area_radius`) orders job clusters by area. Add `vehicle_id` to pin the relation to one vehicle. For shipments, use the `_pickup`/`_delivery` suffix on the shipment id to reference one leg; use the special ids `start` and `end` to anchor a sequence to the route's ends
     string 'type;
     # Id of pre-assigned vehicle, i.e. the vehicle id that is determined to conduct the services and shipments in this relation
     @jsondata:Name {value: "vehicle_id"}
@@ -1564,41 +1284,7 @@ public type TimeWindow record {
     int latest?;
 };
 
-# The custom_model modifies the routing behaviour of the specified profile. See the [detailed documentation](#tag/Custom-Model). 
-# Below is a complete request example in Berlin that limits all speeds to 100km/h, excludes motorways and makes shorter routes a bit more likely than the default due to a higher distance_influence. 
-# Note that it also includes the `"ch.disable": true` parameter which is required to make use of `custom_model`.
-# 
-# ```json
-# {
-#   "points": [
-#     [
-#       13.31543,
-#       52.509535
-#     ],
-#     [
-#       13.29779,
-#       52.512434
-#     ]
-#   ],
-#   "profile": "car",
-#   "ch.disable": true,
-#   "custom_model": {
-#     "speed": [
-#       {
-#         "if": "true",
-#         "limit_to": "100"
-#       }
-#     ],
-#     "priority": [
-#       {
-#         "if": "road_class == MOTORWAY",
-#         "multiply_by": "0"
-#       }
-#     ],
-#     "distance_influence": 100
-#   }
-# } 
-# ```
+# Modifies the routing behaviour of the specified `profile` by adjusting `speed` and `priority` per road segment and setting `distance_influence` to favor shorter routes. Requires `"ch.disable": true`. See the [detailed documentation](#tag/Custom-Model)
 public type CustomModel record {
     # Use higher values to prefer shorter routes. See [here](#tag/Custom-Model/Customizing-distance_influence) for more details
     @jsondata:Name {value: "distance_influence"}
@@ -1618,64 +1304,7 @@ public type GetGeocodeQueries record {
     string q?;
     # If `true`, the output will be formatted
     boolean debug = false;
-    # The provider parameter is currently under development and can fall back to `default` at any time.
-    # The intend is to provide alternatives to our default geocoder. Each provider has its own strenghts and might fit better for certain scenarios, so it's worth to compare the different providers.
-    # To try it append the `provider`parameter to the URL like `&provider=nominatim`,
-    # the result structure should be identical in all cases - if not, please report this back to us.
-    # Keep in mind that some providers do not support certain parameters or don't return some fields, for example `osm_id` and `osm_type` are not supported by every geocoding provider.
-    # If you would like to use additional parameters of one of the providers, but it's not available for the GraphHopper Geocoding API, yet? Please contact us.
-    # 
-    # The credit costs can be different for all providers - see [here](https://support.graphhopper.com/support/solutions/articles/44000718211-what-is-one-credit-) for more information about it.
-    # 
-    # Currently, only the default provider and gisgraphy support autocompletion of partial search strings.
-    # 
-    # All providers support normal "forward" geocoding and reverse geocoding via `reverse=true`.
-    # 
-    # #### Default (`provider=default`)
-    # 
-    # This provider returns results of our internal geocoding engine. It is best suited for use cases with user interaction as it does prefix searches required for an "autocomplete" use case
-    # (a user types an address into a search field).
-    # 
-    # In addition to the above documented parameters the following parameters are possible:
-    # 
-    # * `osm_tag` - you can filter `key:value` or exclude places with certain OpenStreetMap tags `!key:value`. E.g. `osm_tag=tourism:museum` or just the key `osm_tag=tourism`. To exclude multiple tags you add multiple `osm_tag` parameters.
-    # * `location_bias_scale` - describes how much the prominence of a result should still be taken into account. Sensible values go from 0.0 (ignore prominence almost completely) to 1.0 (prominence has approximately the same influence as the location). The default is 0.2.
-    # * `zoom` - describes the radius around the center to focus on. This is a number that should correspond roughly to the map zoom parameter of a corresponding map. The default is zoom=16.
-    # * `bbox` - the expected format is `minLon,minLat,maxLon,maxLat`. This requires reverse=false.
-    # * `radius` - the search radius in km for the reverse search. This requires reverse=true.
-    # 
-    # #### Nominatim (`provider=nominatim`)
-    # 
-    # The GraphHopper Directions API uses a commercially hosted Nominatim geocoder (hosted by [OpenCageData](https://opencagedata.com/)). It is best suited for use cases without or less user interaction
-    # like batch processing or detailed location data retrieval. It is not suited for "autocomplete".
-    # 
-    # In addition to the above documented parameters we currently support the following parameters:
-    # 
-    # * countrycode - The country code is a two letter code as defined by the ISO 3166-1 Alpha 2 standard. E.g. gb for the United Kingdom, fr for France, us for United States.
-    # * bounds - the expected format is `minLon,minLat,maxLon,maxLat`
-    # 
-    # #### Gisgraphy (`provider=gisgraphy`)
-    # 
-    # This provider returns results from the Gisgraphy geocoder which you can try [here](https://services.gisgraphy.com/static/leaflet/index.html).
-    # 
-    # **Limitations:** The `locale` parameter is not supported. Gisgraphy does not return OSM tags or an extent.
-    # 
-    # Gisgraphy has a special autocomplete API, which you can use by adding `autocomplete=true` (does not work with `reverse=true`). The autocomplete API is optimized on predicting text input, but returns less information.
-    # 
-    # In addition to the above documented parameters Gisgraphy allows to use the following parameters, which can be used as documented [here](https://www.gisgraphy.com/documentation/user-guide.php#geocodingservice):
-    # 
-    # * `radius` - radius in meters
-    # * `country` - restrict search for the specified country. The value must be the ISO 3166 Alpha 2 code of the country.
-    # 
-    # #### OpenCage Data (`provider=opencagedata`)
-    # 
-    # This provider returns results from the OpenCageData geocoder which you can try [here](https://geocoder.opencagedata.com/demo).
-    # The difference to the `nominatim` provider is that [other geocoders](https://opencagedata.com/credits) might be used under the hood.
-    # 
-    # In addition to the above documented parameters OpenCage Data allows to use the following parameters, which can be used as documented [here](https://geocoder.opencagedata.com/api#forward-opt):
-    # 
-    # * countrycode - The country code is a two letter code as defined by the ISO 3166-1 Alpha 2 standard. E.g. gb for the United Kingdom, fr for France, us for United States. 
-    # * bounds - the expected format is `minLon,minLat,maxLon,maxLat`
+    # The geocoding provider to use: `default` (GraphHopper's own geocoder, best for autocomplete), `nominatim`, `gisgraphy`, or `opencagedata`. Falls back to `default` if the value is unsupported. Providers differ in supported parameters, credit cost, and feature coverage such as autocomplete and locale support
     string provider = "default";
     # Specify the maximum number of results to return
     int:Signed32 'limit = 5;
@@ -1708,7 +1337,7 @@ public type FeatureCollection record {
     "FeatureCollection" 'type?;
 };
 
-# A polyline-encoded list of positions. You'll need to decode this string in client code. We provide open source code in [Java](https://github.com/graphhopper/graphhopper/blob/e649aaed8d3f4378bf2d8889bbbc2318261eabb2/web-api/src/main/java/com/graphhopper/http/WebHelper.java#L54) and [JavaScript](https://github.com/graphhopper/directions-api-js-client/blob/cf43d1a5bc93a3e8007a44fcfc551117e4fa49bc/src/GHUtil.js#L27)
+# A polyline-encoded list of positions. You'll need to decode this string before using it
 public type EncodedLineString string;
 
 public type RouteResponsePath record {
