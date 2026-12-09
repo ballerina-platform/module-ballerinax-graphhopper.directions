@@ -1,6 +1,6 @@
 _Author_:  @DimuthuMadushan \
 _Created_: 2026/10/19 \
-_Updated_: 2026/10/19 \
+_Updated_: 2026/12/09 \
 _Edition_: Swan Lake
 
 # Sanitation for OpenAPI specification
@@ -17,6 +17,8 @@ These changes are done in order to improve the overall usability, and as workaro
 
 4. Replaced the long `info.description` (sign-up steps, pricing, rate-limit headers, client libraries, workflows and performance tips) with a one-sentence summary of the API. The description becomes the doc comment of the generated `Client` class, where that material is noise. This change was made in the original specification `docs/spec/openapi.yaml`.
 
+5. Trimmed the longest field and type descriptions in the schemas (and the request-query parameters that generate `*Queries` records), which carried pages of embedded JSON examples, markdown tables and multi-provider documentation into the generated `types.bal` doc comments: `Objective.type`, `Objective.value`, `Objective.level`, `JobRelation.type`, `Detail.code`, `RouteResponsePathInstructions.sign`, the `provider` query parameter of `getGeocode`, the `points_encoded` parameter/property (across `MatchGpxQueries`, `RouteRequest` and `GetRouteQueries`), the `EncodedLineString` schema, and the type-level descriptions of `CustomModel` and `CustomModelForProfile`. Each was rewritten as a short, plain-language summary that keeps the field's meaning and enum/code values without the prose, examples or reference tables. This change was made in the original specification `docs/spec/openapi.yaml`.
+
 ## OpenAPI cli command
 
 The following command was used to generate the Ballerina client from the OpenAPI specification. The command should be executed from the repository root directory.
@@ -24,6 +26,5 @@ The following command was used to generate the Ballerina client from the OpenAPI
 ```bash
 bal openapi -i docs/spec/aligned_ballerina_openapi.json -o ballerina --mode client --client-methods remote --license docs/license.txt
 ```
-Note: The license year is hardcoded to 2024, change if necessary.
 
-Note: The generated client copies each typed queries record into a plain map (`{...queries}`) to add the `key` query parameter. The copy drops the `@http:Query` name annotations, so renamed parameters such as `timeLimit` are sent under their Ballerina names instead of their wire names (`time_limit`). After generating the client, replace every `map<anydata> queryParam = {...queries};` in `ballerina/client.bal` with `map<anydata> queryParam = {...http:getQueryMap(queries)};`. `tooling/postfix.py` does this in its `query names` step.
+Note: The license year is hardcoded to 2024, change if necessary.

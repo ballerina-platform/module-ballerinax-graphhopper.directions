@@ -53,7 +53,7 @@ public isolated client class Client {
     # Calculate a route
     #
     # + headers - Headers to be sent with the request 
-    # + payload - Route calculation request with points, profile and routing options 
+    # + payload - Route request with points, profile, and routing options 
     # + return - Routing Result 
     remote isolated function calculateRoute(RouteRequest payload, map<string|string[]> headers = {}) returns RouteResponse|error {
         string resourcePath = string `/route`;
@@ -96,7 +96,7 @@ public isolated client class Client {
     # Compute a matrix
     #
     # + headers - Headers to be sent with the request 
-    # + payload - Matrix calculation request with points, profile and requested outputs 
+    # + payload - Matrix request with origin/destination points and profile 
     # + return - Matrix API response 
     remote isolated function calculateMatrix(MatrixBody payload, map<string|string[]> headers = {}) returns MatrixResponse|error {
         string resourcePath = string `/matrix`;
@@ -112,7 +112,7 @@ public isolated client class Client {
     # Submit a matrix computation job
     #
     # + headers - Headers to be sent with the request 
-    # + payload - Matrix calculation job request with points, profile and requested outputs 
+    # + payload - Matrix request for asynchronous job submission 
     # + return - A jobId you can use to retrieve your solution from the server 
     remote isolated function submitMatrixJob(MatrixCalculateBody payload, map<string|string[]> headers = {}) returns JobId|error {
         string resourcePath = string `/matrix/calculate`;
@@ -273,7 +273,7 @@ public isolated client class Client {
     # Create a custom routing profile
     #
     # + headers - Headers to be sent with the request 
-    # + payload - Custom routing profile definition with base profile and custom model 
+    # + payload - Custom profile definition based on a built-in profile and area 
     # + return - Profile created 
     remote isolated function createProfile(ProfileRequest payload, map<string|string[]> headers = {}) returns ProfileResponse|error {
         string resourcePath = string `/profiles`;
@@ -289,7 +289,7 @@ public isolated client class Client {
     # Submit a profile creation job
     #
     # + headers - Headers to be sent with the request 
-    # + payload - Custom routing profile definition to be processed as a job 
+    # + payload - Custom profile definition for asynchronous job submission 
     # + return - A jobId you can use to retrieve the calculated profile 
     remote isolated function submitProfileJob(ProfileRequest payload, map<string|string[]> headers = {}) returns JobId|error {
         string resourcePath = string `/profiles/calculate`;

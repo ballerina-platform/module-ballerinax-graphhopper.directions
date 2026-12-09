@@ -5,11 +5,6 @@ This example describes a single delivery van and a list of customer stops, submi
 ## Prerequisites
 
 - Ballerina Swan Lake 2201.12.0 or later
-- Push the connector to the local repository:
-  ```bash
-  cd ballerina
-  bal pack && bal push --repository=local
-  ```
 - Create a `Config.toml` in this directory:
   ```toml
   apiKey = "<Your GraphHopper API Key>"
